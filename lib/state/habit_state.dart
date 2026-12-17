@@ -1,0 +1,139 @@
+import 'package:flutter/foundation.dart';
+import '../models/habit.dart';
+import '../models/habit_log.dart';
+import '../utils/date_helper.dart';
+import '../utils/habit_stats.dart';
+
+/// KERANGKA: data disimpan di memori.
+/// TODO(SQLite/Firestore): muat dan simpan lewat repository.
+class HabitState extends ChangeNotifier {
+  HabitState({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
+
+  final DateTime Function() _clock;
+  final List<Habit> _habits = [];
+  final Map<String, Set<String>> _doneDates = {};
+  int _nextId = 1;
+
+  DateTime get today => dateOnly(_clock());
+  List<Habit> get habits => List.unmodifiable(_habits);
+  int get totalCount => _habits.length;
+  int get doneTodayCount => _habits.where((h) => isDoneToday(h.id)).length;
+
+    int doneCountOn(DateTime date) {
+    return _habits.where((h) => isDoneOn(h.id, date)).length;
+  }
+
+  Habit? byId(String id) {
+    for (final h in _habits) {
+      if (h.id == id) return h;
+    }
+    return null;
+  }
+
+  bool isDoneOn(String habitId, DateTime date) {
+    return _doneDates[habitId]?.contains(dateKey(date)) ?? false;
+  }
+
+  bool isDoneToday(String habitId) => isDoneOn(habitId, today);
+
+  int streakOf(String habitId) {
+    return currentStreak(_doneDates[habitId] ?? const <String>{}, today);
+  }
+
+  int bestStreakOf(String habitId) {
+    return longestStreak(_doneDates[habitId] ?? const <String>{});
+  }
+
+  int weekCountOf(String habitId) {
+    return doneInWeek(_doneDates[habitId] ?? const <String>{}, today);
+  }
+
+  double weekProgressOf(Habit habit) {
+    return weeklyProgress(weekCountOf(habit.id), habit.weeklyTarget);
+  }
+
+  /// Jumlah kebiasaan selesai untuk Senin..Minggu minggu ini.
+  List<int> weekDayDoneCounts() {
+    final start = startOfWeek(today);
+    return List<int>.generate(7, (i) {
+      final day = addDays(start, i);
+      return _habits.where((h) => isDoneOn(h.id, day)).length;
+    });
+  }
+
+  double get weekCompletionRate {
+    final target = _habits.fold<int>(0, (sum, h) => sum + h.weeklyTarget);
+    final done = _habits.fold<int>(0, (sum, h) => sum + weekCountOf(h.id));
+    return weeklyProgress(done, target);
+  }
+
+  List<HabitLog> logsOf(String habitId, {int limit = 5}) {
+    final keys = (_doneDates[habitId] ?? const <String>{}).toList()
+      ..sort((a, b) => b.compareTo(a));
+    return keys
+        .take(limit)
+        .map((k) => HabitLog(habitId: habitId, date: k, done: true))
+        .toList();
+  }
+
+  Habit addHabit({
+    required String name,
+    required int weeklyTarget,
+    String? reminderTime,
+  }) {
+    final habit = Habit(
+      id: 'h${_nextId++}',
+      name: name.trim(),
+      weeklyTarget: weeklyTarget,
+      reminderTime: reminderTime,
+      createdAt: _clock(),
+    );
+    _habits.add(habit);
+    notifyListeners();
+    return habit;
+  }
+
+  void updateHabit(Habit updated) {
+    final index = _habits.indexWhere((h) => h.id == updated.id);
+    if (index == -1) return;
+    _habits[index] = updated;
+    notifyListeners();
+  }
+
+  void deleteHabit(String id) {
+    _habits.removeWhere((h) => h.id == id);
+    _doneDates.remove(id);
+    notifyListeners();
+  }
+
+  /// Centang atau batalkan centang pada [date]. Tanggal depan diabaikan.
+  void toggleOn(String habitId, DateTime date) {
+    if (dateOnly(date).isAfter(today)) return;
+    final key = dateKey(date);
+    final set = _doneDates.putIfAbsent(habitId, () => <String>{});
+    if (!set.remove(key)) {
+      set.add(key);
+    }
+    notifyListeners();
+  }
+
+  void toggleToday(String habitId) => toggleOn(habitId, today);
+
+  /// Data contoh agar kerangka langsung terlihat hidup.
+  void loadDemoData() {
+    if (_habits.isNotEmpty) return;
+    final belajar = addHabit(
+      name: 'Belajar 1 jam',
+      weeklyTarget: 5,
+      reminderTime: '19:00',
+    );
+    addHabit(name: 'Olahraga pagi', weeklyTarget: 3, reminderTime: '06:00');
+    addHabit(
+      name: 'Tidur sebelum 23.00',
+      weeklyTarget: 7,
+      reminderTime: '22:00',
+    );
+    toggleOn(belajar.id, addDays(today, -1));
+    toggleOn(belajar.id, addDays(today, -2));
+  }
+}

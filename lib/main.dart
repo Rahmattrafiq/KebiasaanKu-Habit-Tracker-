@@ -1,0 +1,49 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'auth_gate.dart';
+import 'state/account_state.dart';
+import 'state/habit_state.dart';
+import 'state/quote_state.dart';
+import 'state/theme_state.dart';
+import 'storage/settings_storage.dart';
+import 'utils/app_theme.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  final account = AccountState();
+  final habits = HabitState()..loadDemoData(); // TODO: muat dari SQLite
+  final quote = QuoteState();
+  final theme = ThemeState(SettingsStorage());
+  await Future.wait([account.restoreSession(), theme.load()]);
+
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: account),
+        ChangeNotifierProvider.value(value: habits),
+        ChangeNotifierProvider.value(value: quote),
+        ChangeNotifierProvider.value(value: theme),
+      ],
+      child: const KebiasaanKuApp(),
+    ),
+  );
+}
+
+class KebiasaanKuApp extends StatelessWidget {
+  const KebiasaanKuApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final themeMode = context.select<ThemeState, ThemeMode>((s) => s.mode);
+
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'KebiasaanKu',
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: themeMode,
+      home: const AuthGate(),
+    );
+  }
+}
