@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "635176069695",
+    "project_id": "kebiasaanku-habit-tracker",
+    "storage_bucket": "kebiasaanku-habit-tracker.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:635176069695:android:98462a094505bf7e53668a",
+        "android_client_info": {
+          "package_name": "id.ac.ith.kebiasaanku"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD4DTNf3OAJ7rR2fP_vbkyyHetm69Nnr48"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
