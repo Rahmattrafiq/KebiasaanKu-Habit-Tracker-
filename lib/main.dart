@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'auth_gate.dart';
+import 'services/quote_service.dart';
 import 'state/account_state.dart';
 import 'state/habit_state.dart';
 import 'state/quote_state.dart';
@@ -12,10 +13,11 @@ import 'utils/app_theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  final settings = SettingsStorage();
   final account = AccountState();
   final habits = HabitState(db: LocalDb());
-  final quote = QuoteState();
-  final theme = ThemeState(SettingsStorage());
+  final quote = QuoteState(service: QuoteService(), storage: settings);
+  final theme = ThemeState(settings);
   await Future.wait([
     account.restoreSession(),
     theme.load(),
