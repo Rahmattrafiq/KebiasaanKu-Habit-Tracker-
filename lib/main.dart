@@ -5,6 +5,7 @@ import 'state/account_state.dart';
 import 'state/habit_state.dart';
 import 'state/quote_state.dart';
 import 'state/theme_state.dart';
+import 'storage/local_db.dart';
 import 'storage/settings_storage.dart';
 import 'utils/app_theme.dart';
 
@@ -12,10 +13,14 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final account = AccountState();
-  final habits = HabitState()..loadDemoData(); // TODO: muat dari SQLite
+  final habits = HabitState(db: LocalDb());
   final quote = QuoteState();
   final theme = ThemeState(SettingsStorage());
-  await Future.wait([account.restoreSession(), theme.load()]);
+  await Future.wait([
+    account.restoreSession(),
+    theme.load(),
+    habits.load(),
+  ]);
 
   runApp(
     MultiProvider(

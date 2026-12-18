@@ -1,15 +1,20 @@
 import 'package:flutter/foundation.dart';
 import '../models/habit.dart';
 import '../models/habit_log.dart';
+import '../storage/local_db.dart';
 import '../utils/date_helper.dart';
 import '../utils/habit_stats.dart';
 
-/// KERANGKA: data disimpan di memori.
-/// TODO(SQLite/Firestore): muat dan simpan lewat repository.
+/// State kebiasaan. Data disimpan di memori untuk UI dan ditulis
+/// ke SQLite (write-through) bila [LocalDb] diberikan.
+/// TODO(Firestore): sinkronkan data dengan synced = 0 saat online.
 class HabitState extends ChangeNotifier {
-  HabitState({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
+  HabitState({DateTime Function()? clock, LocalDb? db})
+      : _clock = clock ?? DateTime.now,
+        _db = db;
 
   final DateTime Function() _clock;
+  final LocalDb? _db; // null = hanya memori (berguna untuk unit test)
   final List<Habit> _habits = [];
   final Map<String, Set<String>> _doneDates = {};
   int _nextId = 1;
@@ -19,7 +24,31 @@ class HabitState extends ChangeNotifier {
   int get totalCount => _habits.length;
   int get doneTodayCount => _habits.where((h) => isDoneToday(h.id)).length;
 
-    int doneCountOn(DateTime date) {
+  /// Muat data dari SQLite. Panggil sekali saat aplikasi dibuka.
+  Future<void> load() async {
+    final db = _db;
+    if (db == null) return;
+    final habits = await db.getHabits();
+    final done = await db.getDoneDates();
+    _habits
+      ..clear()
+      ..addAll(habits);
+    _doneDates
+      ..clear()
+      ..addAll(done);
+    notifyListeners();
+  }
+
+  /// Jalankan penulisan DB di belakang layar; error dicatat, tidak membuat crash.
+  void _persist(Future<void> Function(LocalDb db) op) {
+    final db = _db;
+    if (db == null) return;
+    op(db).catchError((Object e) {
+      debugPrint('Gagal menulis ke SQLite: $e');
+    });
+  }
+
+  int doneCountOn(DateTime date) {
     return _habits.where((h) => isDoneOn(h.id, date)).length;
   }
 
@@ -82,13 +111,14 @@ class HabitState extends ChangeNotifier {
     String? reminderTime,
   }) {
     final habit = Habit(
-      id: 'h${_nextId++}',
+      id: 'h${DateTime.now().microsecondsSinceEpoch}_${_nextId++}',
       name: name.trim(),
       weeklyTarget: weeklyTarget,
       reminderTime: reminderTime,
       createdAt: _clock(),
     );
     _habits.add(habit);
+    _persist((db) => db.insertHabit(habit));
     notifyListeners();
     return habit;
   }
@@ -97,12 +127,14 @@ class HabitState extends ChangeNotifier {
     final index = _habits.indexWhere((h) => h.id == updated.id);
     if (index == -1) return;
     _habits[index] = updated;
+    _persist((db) => db.updateHabit(updated));
     notifyListeners();
   }
 
   void deleteHabit(String id) {
     _habits.removeWhere((h) => h.id == id);
     _doneDates.remove(id);
+    _persist((db) => db.deleteHabit(id));
     notifyListeners();
   }
 
@@ -114,12 +146,14 @@ class HabitState extends ChangeNotifier {
     if (!set.remove(key)) {
       set.add(key);
     }
+    final nowDone = set.contains(key);
+    _persist((db) => db.setLog(habitId, key, nowDone));
     notifyListeners();
   }
 
   void toggleToday(String habitId) => toggleOn(habitId, today);
 
-  /// Data contoh agar kerangka langsung terlihat hidup.
+  /// Data contoh (tidak dipanggil dari main.dart lagi; berguna untuk test).
   void loadDemoData() {
     if (_habits.isNotEmpty) return;
     final belajar = addHabit(
