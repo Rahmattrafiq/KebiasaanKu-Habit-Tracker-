@@ -1,77 +1,65 @@
-
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../models/user_profile.dart';
+import '../services/auth_service.dart';
 
-/// Login dan registrasi masih menggunakan simulasi memori.
-/// Firebase akan diintegrasikan pada tahap berikutnya.
+/// State akun. Data pengguna diambil dari [AuthService] (Firebase Auth).
+/// Method login/register/updateProfile mengembalikan null bila berhasil,
+/// atau pesan kesalahan, sehingga halaman tidak perlu menangani exception.
 class AccountState extends ChangeNotifier {
-  UserProfile? _currentUser;
+  AccountState(this._auth);
 
-  UserProfile? get currentUser => _currentUser;
+  final AuthService _auth;
+  StreamSubscription<UserProfile?>? _subscription;
 
-  bool get isLoggedIn => _currentUser != null;
+  UserProfile? get currentUser => _auth.currentUser;
+  bool get isLoggedIn => _auth.currentUser != null;
 
+  /// Firebase memulihkan sesi sendiri. Di sini kita mulai mendengarkan
+  /// perubahan agar widget yang memakai AccountState ikut diperbarui.
   Future<void> restoreSession() async {
-    // TODO(Firebase): pulihkan sesi dari FirebaseAuth.
+    await _subscription?.cancel();
+    _subscription = _auth.authStateChanges().listen((_) => notifyListeners());
   }
 
-  /// Registrasi pengguna
-  Future<String?> register(
-    UserProfile profile,
-    String password,
-  ) async {
-    await Future<void>.delayed(
-      const Duration(milliseconds: 400),
-    );
-
-    _currentUser = profile;
-    notifyListeners();
-
-    return null;
+  Future<String?> register(UserProfile profile, String password) async {
+    try {
+      await _auth.register(
+        name: profile.name,
+        email: profile.email,
+        password: password,
+      );
+      notifyListeners(); // nama tampilan baru saja diperbarui
+      return null;
+    } on AuthException catch (e) {
+      return e.message;
+    }
   }
 
-  /// Login pengguna
-  Future<String?> login(
-    String email,
-    String password,
-  ) async {
-    await Future<void>.delayed(
-      const Duration(milliseconds: 400),
-    );
-
-    final name = email.split('@').first;
-
-    _currentUser = UserProfile(
-      name: name,
-      email: email,
-    );
-
-    notifyListeners();
-
-    return null;
+  Future<String?> login(String email, String password) async {
+    try {
+      await _auth.login(email, password);
+      return null;
+    } on AuthException catch (e) {
+      return e.message;
+    }
   }
 
-  /// Memperbarui nama profil pengguna
-  void updateProfile({
-    required String name,
-  }) {
-    if (_currentUser == null) return;
-
-    final updatedName = name.trim();
-
-    if (updatedName.isEmpty) return;
-
-    _currentUser = UserProfile(
-      name: updatedName,
-      email: _currentUser!.email,
-    );
-
-    notifyListeners();
+  Future<String?> updateProfile({required String name}) async {
+    try {
+      await _auth.updateName(name);
+      notifyListeners();
+      return null;
+    } on AuthException catch (e) {
+      return e.message;
+    }
   }
 
-  /// Logout pengguna
-  Future<void> logout() async {
-    _currentUser = null;
-    notifyListeners();
+  Future<void> logout() => _auth.logout();
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
   }
 }

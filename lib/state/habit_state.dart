@@ -1,22 +1,25 @@
 import 'package:flutter/foundation.dart';
 import '../models/habit.dart';
 import '../models/habit_log.dart';
+import '../services/sync_service.dart';
 import '../storage/local_db.dart';
 import '../utils/date_helper.dart';
 import '../utils/habit_stats.dart';
 
-/// State kebiasaan. Data disimpan di memori untuk UI dan ditulis
-/// ke SQLite (write-through) bila [LocalDb] diberikan.
-/// TODO(Firestore): sinkronkan data dengan synced = 0 saat online.
+/// State kebiasaan milik pengguna yang sedang masuk.
+/// Data di memori dipakai UI, ditulis ke SQLite (per user_id), lalu
+/// disinkronkan ke Firestore oleh [SyncService].
 class HabitState extends ChangeNotifier {
-  HabitState({DateTime Function()? clock, LocalDb? db})
-      : _clock = clock ?? DateTime.now,
-        _db = db;
+  HabitState({DateTime Function()? clock, this._db, this._sync})
+      : _clock = clock ?? DateTime.now;
 
   final DateTime Function() _clock;
   final LocalDb? _db; // null = hanya memori (berguna untuk unit test)
+  final SyncService? _sync;
   final List<Habit> _habits = [];
   final Map<String, Set<String>> _doneDates = {};
+  String? _uid;
+  int _pending = 0;
   int _nextId = 1;
 
   DateTime get today => dateOnly(_clock());
@@ -24,26 +27,74 @@ class HabitState extends ChangeNotifier {
   int get totalCount => _habits.length;
   int get doneTodayCount => _habits.where((h) => isDoneToday(h.id)).length;
 
-  /// Muat data dari SQLite. Panggil sekali saat aplikasi dibuka.
-  Future<void> load() async {
+  /// Jumlah perubahan lokal yang belum terkirim ke cloud.
+  int get pendingCount => _pending;
+
+  /// Dipanggil saat pengguna masuk (uid) atau keluar (null).
+  Future<void> bindUser(String? uid) async {
+    if (uid == _uid) return;
+    _uid = uid;
+    await _sync?.stop();
+    _habits.clear();
+    _doneDates.clear();
+    _pending = 0;
+
     final db = _db;
-    if (db == null) return;
-    final habits = await db.getHabits();
-    final done = await db.getDoneDates();
+    if (uid == null || db == null) {
+      notifyListeners();
+      return;
+    }
+    await _reload();
+    _sync?.start(uid, onChanged: _reload);
+    _sync?.pushPending().then((_) => _refreshPending());
+  }
+
+  Future<void> _reload() async {
+    final db = _db;
+    final uid = _uid;
+    if (db == null || uid == null) return;
+    final habits = await db.getHabits(uid);
+    final done = await db.getDoneDates(uid);
+    final pending = await db.pendingCount(uid);
+    if (uid != _uid) return; // pengguna berganti selama menunggu
     _habits
       ..clear()
       ..addAll(habits);
     _doneDates
       ..clear()
       ..addAll(done);
+    _pending = pending;
     notifyListeners();
   }
 
-  /// Jalankan penulisan DB di belakang layar; error dicatat, tidak membuat crash.
-  void _persist(Future<void> Function(LocalDb db) op) {
+  Future<void> _refreshPending() async {
     final db = _db;
-    if (db == null) return;
-    op(db).catchError((Object e) {
+    final uid = _uid;
+    if (db == null || uid == null) return;
+    final pending = await db.pendingCount(uid);
+    if (uid != _uid || pending == _pending) return;
+    _pending = pending;
+    notifyListeners();
+  }
+
+  /// Sinkronkan sekarang (tombol di Pengaturan). True bila berhasil.
+  Future<bool> syncNow() async {
+    final sync = _sync;
+    if (sync == null) return false;
+    final ok = await sync.pushPending();
+    await _refreshPending();
+    return ok;
+  }
+
+  /// Jalankan penulisan DB di belakang layar, lalu coba kirim ke cloud.
+  void _persist(Future<void> Function(LocalDb db, String uid) op) {
+    final db = _db;
+    final uid = _uid;
+    if (db == null || uid == null) return;
+    op(db, uid).then((_) {
+      _refreshPending();
+      _sync?.pushPending().then((_) => _refreshPending());
+    }).catchError((Object e) {
       debugPrint('Gagal menulis ke SQLite: $e');
     });
   }
@@ -118,7 +169,7 @@ class HabitState extends ChangeNotifier {
       createdAt: _clock(),
     );
     _habits.add(habit);
-    _persist((db) => db.insertHabit(habit));
+    _persist((db, uid) => db.insertHabit(uid, habit));
     notifyListeners();
     return habit;
   }
@@ -127,14 +178,14 @@ class HabitState extends ChangeNotifier {
     final index = _habits.indexWhere((h) => h.id == updated.id);
     if (index == -1) return;
     _habits[index] = updated;
-    _persist((db) => db.updateHabit(updated));
+    _persist((db, uid) => db.updateHabit(uid, updated));
     notifyListeners();
   }
 
   void deleteHabit(String id) {
     _habits.removeWhere((h) => h.id == id);
     _doneDates.remove(id);
-    _persist((db) => db.deleteHabit(id));
+    _persist((db, uid) => db.markHabitDeleted(id));
     notifyListeners();
   }
 
@@ -147,13 +198,13 @@ class HabitState extends ChangeNotifier {
       set.add(key);
     }
     final nowDone = set.contains(key);
-    _persist((db) => db.setLog(habitId, key, nowDone));
+    _persist((db, uid) => db.setLog(uid, habitId, key, nowDone));
     notifyListeners();
   }
 
   void toggleToday(String habitId) => toggleOn(habitId, today);
 
-  /// Data contoh (tidak dipanggil dari main.dart lagi; berguna untuk test).
+  /// Data contoh (tidak dipakai di aplikasi; berguna untuk test).
   void loadDemoData() {
     if (_habits.isNotEmpty) return;
     final belajar = addHabit(

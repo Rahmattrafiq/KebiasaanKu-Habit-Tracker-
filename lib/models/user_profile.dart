@@ -1,11 +1,12 @@
 class UserProfile {
   final String name;
   final String email;
+  final String? uid;
 
-  const UserProfile({required this.name, required this.email});
+  const UserProfile({required this.name, required this.email, this.uid});
 
   UserProfile copyWith({String? name}) {
-    return UserProfile(name: name ?? this.name, email: email);
+    return UserProfile(name: name ?? this.name, email: email, uid: uid);
   }
 
   String get initial => name.isEmpty ? '?' : name[0].toUpperCase();

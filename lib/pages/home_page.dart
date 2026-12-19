@@ -24,16 +24,6 @@ class _HomePageState extends State<HomePage> {
   DateTime? _selected;
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final quotes = context.read<QuoteState>();
-      if (quotes.quote == null) quotes.load();
-    });
-  }
-
-  @override
   Widget build(BuildContext context) {
     final name = context.select<AccountState, String>(
       (s) => s.currentUser?.name ?? '',
@@ -274,53 +264,123 @@ class _QuoteCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Consumer<QuoteState>(
       builder: (context, state, child) {
-        final quote = state.quote;
-        final Widget content;
-        if (state.error != null && quote == null) {
-          content = Text('Gagal memuat kutipan: ${state.error}');
-        } else if (quote == null) {
-          content = const LinearProgressIndicator();
-        } else {
-          content = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                quote.text,
-                style: const TextStyle(fontStyle: FontStyle.italic, height: 1.4),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                quote.author,
-                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-              ),
-            ],
-          );
-        }
+        return FutureBuilder<QuoteResult>(
+          future: state.future,
+          builder: (context, snapshot) {
+            final loading = snapshot.connectionState != ConnectionState.done;
+            final failed = snapshot.hasError;
 
-        return SoftCard(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: AppColors.accent.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Icon(Icons.format_quote_rounded, color: AppColors.accent),
+            final Widget content;
+            if (loading) {
+              // Kondisi LOADING
+              content = const LinearProgressIndicator();
+            } else if (failed) {
+              // Kondisi ERROR / TIMEOUT
+              content = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Gagal memuat kutipan: ${snapshot.error}',
+                    style: TextStyle(color: scheme.error),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => context.read<QuoteState>().reload(),
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Coba lagi'),
+                  ),
+                ],
+              );
+            } else {
+              final result = snapshot.data!;
+              if (result.quote.text.trim().isEmpty) {
+                // Kondisi KOSONG
+                content = const Text('Belum ada kutipan untuk hari ini.');
+              } else {
+                // Kondisi BERHASIL
+                content = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      result.quote.text,
+                      style: const TextStyle(
+                        fontStyle: FontStyle.italic,
+                        height: 1.4,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      result.quote.author,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    if (result.fromCache) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Offline: menampilkan kutipan terakhir',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ],
+                );
+              }
+            }
+
+            final canSend = !loading && !failed && !state.isSending;
+
+            return SoftCard(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: AppColors.accent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Icon(
+                      Icons.format_quote_rounded,
+                      color: AppColors.accent,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: content),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Kutipan lain',
+                        icon: const Icon(Icons.refresh_rounded),
+                        onPressed: loading
+                            ? null
+                            : () => context.read<QuoteState>().reload(),
+                      ),
+                      IconButton(
+                        tooltip: 'Kirim kutipan favorit',
+                        icon: const Icon(Icons.favorite_border_rounded),
+                        onPressed: canSend
+                            ? () async {
+                                final messenger = ScaffoldMessenger.of(context);
+                                final message = await context
+                                    .read<QuoteState>()
+                                    .sendFavorite();
+                                messenger.showSnackBar(
+                                  SnackBar(content: Text(message)),
+                                );
+                              }
+                            : null,
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              Expanded(child: content),
-              IconButton(
-                tooltip: 'Kutipan lain',
-                icon: const Icon(Icons.refresh_rounded),
-                onPressed: state.isLoading
-                    ? null
-                    : () => context.read<QuoteState>().load(),
-              ),
-            ],
-          ),
+            );
+          },
         );
       },
     );

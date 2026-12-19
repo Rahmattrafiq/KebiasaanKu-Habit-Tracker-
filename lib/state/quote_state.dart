@@ -1,45 +1,70 @@
 import 'package:flutter/foundation.dart';
 import '../models/quote.dart';
+import '../services/quote_service.dart';
+import '../storage/settings_storage.dart';
 
-/// KERANGKA: kutipan masih placeholder lokal.
-/// TODO(API): ganti dengan QuoteService (GET dummyjson.com/quotes/random),
-/// lengkap dengan timeout, error, dan cache kutipan terakhir.
+/// Hasil pemuatan kutipan. [fromCache] true bila server tidak terjangkau
+/// dan yang ditampilkan adalah kutipan terakhir yang tersimpan.
+class QuoteResult {
+  const QuoteResult(this.quote, {this.fromCache = false});
+
+  final Quote quote;
+  final bool fromCache;
+}
+
 class QuoteState extends ChangeNotifier {
-  static const List<Quote> _placeholders = [
-    Quote(
-      text: 'Kemajuan kecil setiap hari lebih baik daripada lompatan besar sesekali.',
-      author: 'Placeholder KebiasaanKu',
-    ),
-    Quote(
-      text: 'Mulai dari yang kecil, lakukan terus, dan biarkan waktu bekerja.',
-      author: 'Placeholder KebiasaanKu',
-    ),
-    Quote(
-      text: 'Satu centang hari ini adalah investasi untuk dirimu esok hari.',
-      author: 'Placeholder KebiasaanKu',
-    ),
-  ];
+  QuoteState({required QuoteService service, required SettingsStorage storage})
+      : _service = service,
+        _storage = storage;
 
-  Quote? _quote;
-  bool _isLoading = false;
-  String? _error;
-  int _index = 0;
+  final QuoteService _service;
+  final SettingsStorage _storage;
 
-  Quote? get quote => _quote;
-  bool get isLoading => _isLoading;
-  String? get error => _error;
+  Future<QuoteResult>? _future;
+  Quote? _current;
+  bool _isSending = false;
 
-  Future<void> load() async {
-    if (_isLoading) return;
-    _isLoading = true;
-    _error = null;
+  /// Future yang dipakai FutureBuilder. Dibuat sekali, lalu diganti oleh [reload].
+  Future<QuoteResult> get future => _future ??= _fetch();
+  bool get isSending => _isSending;
+
+  void reload() {
+    _future = _fetch();
     notifyListeners();
+  }
 
-    await Future<void>.delayed(const Duration(milliseconds: 400));
-    _quote = _placeholders[_index % _placeholders.length];
-    _index++;
+  Future<QuoteResult> _fetch() async {
+    try {
+      final quote = await _service.fetchRandomQuote();
+      _current = quote;
+      await _storage.setLastQuote(quote);
+      return QuoteResult(quote);
+    } on ApiException {
+      final cached = await _storage.getLastQuote();
+      if (cached != null) {
+        _current = cached;
+        return QuoteResult(cached, fromCache: true);
+      }
+      rethrow; // tidak ada cache: biarkan FutureBuilder menampilkan error
+    }
+  }
 
-    _isLoading = false;
+  /// Operasi tulis (POST). Mengembalikan pesan untuk ditampilkan di SnackBar.
+  Future<String> sendFavorite() async {
+    final quote = _current;
+    if (quote == null || _isSending) {
+      return 'Belum ada kutipan untuk dikirim.';
+    }
+    _isSending = true;
     notifyListeners();
+    try {
+      final id = await _service.sendFavorite(quote);
+      return 'Kutipan favorit terkirim (id server: $id).';
+    } on ApiException catch (e) {
+      return 'Gagal mengirim: ${e.message}';
+    } finally {
+      _isSending = false;
+      notifyListeners();
+    }
   }
 }
