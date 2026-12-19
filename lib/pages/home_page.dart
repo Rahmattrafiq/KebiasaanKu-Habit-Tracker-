@@ -1,5 +1,7 @@
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../state/account_state.dart';
 import '../state/habit_state.dart';
 import '../state/quote_state.dart';
@@ -28,131 +30,176 @@ class _HomePageState extends State<HomePage> {
     final name = context.select<AccountState, String>(
       (s) => s.currentUser?.name ?? '',
     );
+
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          children: [
-            Row(
+      backgroundColor: const Color(0xFFF8F1E7),
+      body: Stack(
+        children: [
+          // BACKGROUND CORAK SAPI
+          const Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(
+                painter: CowBackgroundPainter(),
+              ),
+            ),
+          ),
+
+          // KONTEN UTAMA
+          SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Halo, $name',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context)
-                            .textTheme
-                            .headlineSmall
-                            ?.copyWith(fontWeight: FontWeight.w700),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Halo, $name',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .headlineSmall
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            formatLongDate(DateTime.now()),
+                            style: TextStyle(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        formatLongDate(DateTime.now()),
-                        style: TextStyle(color: scheme.onSurfaceVariant),
+                    ),
+                    SoftCard(
+                      radius: 16,
+                      padding: const EdgeInsets.all(12),
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const SettingsPage(),
+                        ),
                       ),
-                    ],
-                  ),
+                      child: const Icon(Icons.settings_rounded),
+                    ),
+                  ],
                 ),
-                SoftCard(
-                  radius: 16,
-                  padding: const EdgeInsets.all(12),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const SettingsPage()),
-                  ),
-                  child: const Icon(Icons.settings_rounded),
+
+                const SizedBox(height: 20),
+
+                Consumer<HabitState>(
+                  builder: (context, state, child) {
+                    final selected = _selected ?? state.today;
+                    final isToday =
+                        dateKey(selected) == dateKey(state.today);
+                    final done = state.doneCountOn(selected);
+                    final total = state.totalCount;
+                    final habits = state.habits;
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        WeekStrip(
+                          today: state.today,
+                          selected: selected,
+                          doneCountOn: state.doneCountOn,
+                          onSelect: (day) =>
+                              setState(() => _selected = day),
+                        ),
+
+                        const SizedBox(height: 16),
+
+                        _HeroCard(
+                          done: done,
+                          total: total,
+                          label: isToday
+                              ? 'Progres hari ini'
+                              : formatLongDate(selected),
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        const _QuoteCard(),
+
+                        const SizedBox(height: 24),
+
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Kebiasaan',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
+                            ),
+                            Text(
+                              '$done/$total selesai',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        if (habits.isEmpty)
+                          const EmptyState(
+                            icon: Icons.add_task_rounded,
+                            title: 'Belum ada kebiasaan',
+                            message:
+                                'Buka tab Kebiasaan untuk menambahkan yang pertama.',
+                          )
+                        else
+                          for (final habit in habits)
+                            Padding(
+                              padding:
+                                  const EdgeInsets.only(bottom: 12),
+                              child: HabitCheckTile(
+                                habit: habit,
+                                done: state.isDoneOn(
+                                  habit.id,
+                                  selected,
+                                ),
+                                streak: state.streakOf(habit.id),
+                                onToggle: () => context
+                                    .read<HabitState>()
+                                    .toggleOn(habit.id, selected),
+                                onTap: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) =>
+                                        HabitDetailPage(habit: habit),
+                                  ),
+                                ),
+                              ),
+                            ),
+                      ],
+                    );
+                  },
                 ),
               ],
             ),
-            const SizedBox(height: 20),
-            Consumer<HabitState>(
-              builder: (context, state, child) {
-                final selected = _selected ?? state.today;
-                final isToday = dateKey(selected) == dateKey(state.today);
-                final done = state.doneCountOn(selected);
-                final total = state.totalCount;
-                final habits = state.habits;
-
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    WeekStrip(
-                      today: state.today,
-                      selected: selected,
-                      doneCountOn: state.doneCountOn,
-                      onSelect: (day) => setState(() => _selected = day),
-                    ),
-                    const SizedBox(height: 16),
-                    _HeroCard(
-                      done: done,
-                      total: total,
-                      label: isToday ? 'Progres hari ini' : formatLongDate(selected),
-                    ),
-                    const SizedBox(height: 12),
-                    const _QuoteCard(),
-                    const SizedBox(height: 24),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Kebiasaan',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                        Text(
-                          '$done/$total selesai',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    if (habits.isEmpty)
-                      const EmptyState(
-                        icon: Icons.add_task_rounded,
-                        title: 'Belum ada kebiasaan',
-                        message: 'Buka tab Kebiasaan untuk menambahkan yang pertama.',
-                      )
-                    else
-                      for (final habit in habits)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: HabitCheckTile(
-                            habit: habit,
-                            done: state.isDoneOn(habit.id, selected),
-                            streak: state.streakOf(habit.id),
-                            onToggle: () => context
-                                .read<HabitState>()
-                                .toggleOn(habit.id, selected),
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) =>
-                                    HabitDetailPage(habit: habit),
-                              ),
-                            ),
-                          ),
-                        ),
-                  ],
-                );
-              },
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
+
+// ==========================================
+// KARTU PROGRES
+// ==========================================
 
 class _HeroCard extends StatelessWidget {
   const _HeroCard({
@@ -168,8 +215,10 @@ class _HeroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final progress = total == 0 ? 0.0 : done / total;
+
     final String title;
     final String subtitle;
+
     if (total == 0) {
       title = 'Belum ada kebiasaan';
       subtitle = 'Tambahkan di tab Kebiasaan.';
@@ -188,7 +237,10 @@ class _HeroCard extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [AppColors.primaryDeep, AppColors.primary],
+          colors: [
+            AppColors.primaryDeep,
+            AppColors.primary,
+          ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -218,7 +270,9 @@ class _HeroCard extends StatelessWidget {
               ),
             ),
           ),
+
           const SizedBox(width: 20),
+
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -256,26 +310,31 @@ class _HeroCard extends StatelessWidget {
   }
 }
 
+// ==========================================
+// KARTU KUTIPAN MOTIVASI
+// ==========================================
+
 class _QuoteCard extends StatelessWidget {
   const _QuoteCard();
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+
     return Consumer<QuoteState>(
       builder: (context, state, child) {
         return FutureBuilder<QuoteResult>(
           future: state.future,
           builder: (context, snapshot) {
-            final loading = snapshot.connectionState != ConnectionState.done;
+            final loading =
+                snapshot.connectionState != ConnectionState.done;
             final failed = snapshot.hasError;
 
             final Widget content;
+
             if (loading) {
-              // Kondisi LOADING
               content = const LinearProgressIndicator();
             } else if (failed) {
-              // Kondisi ERROR / TIMEOUT
               content = Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -284,7 +343,8 @@ class _QuoteCard extends StatelessWidget {
                     style: TextStyle(color: scheme.error),
                   ),
                   TextButton.icon(
-                    onPressed: () => context.read<QuoteState>().reload(),
+                    onPressed: () =>
+                        context.read<QuoteState>().reload(),
                     icon: const Icon(Icons.refresh_rounded),
                     label: const Text('Coba lagi'),
                   ),
@@ -292,11 +352,12 @@ class _QuoteCard extends StatelessWidget {
               );
             } else {
               final result = snapshot.data!;
+
               if (result.quote.text.trim().isEmpty) {
-                // Kondisi KOSONG
-                content = const Text('Belum ada kutipan untuk hari ini.');
+                content = const Text(
+                  'Belum ada kutipan untuk hari ini.',
+                );
               } else {
-                // Kondisi BERHASIL
                 content = Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -348,8 +409,11 @@ class _QuoteCard extends StatelessWidget {
                       color: AppColors.accent,
                     ),
                   ),
+
                   const SizedBox(width: 12),
+
                   Expanded(child: content),
+
                   Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -358,19 +422,27 @@ class _QuoteCard extends StatelessWidget {
                         icon: const Icon(Icons.refresh_rounded),
                         onPressed: loading
                             ? null
-                            : () => context.read<QuoteState>().reload(),
+                            : () =>
+                                context.read<QuoteState>().reload(),
                       ),
                       IconButton(
                         tooltip: 'Kirim kutipan favorit',
-                        icon: const Icon(Icons.favorite_border_rounded),
+                        icon: const Icon(
+                          Icons.favorite_border_rounded,
+                        ),
                         onPressed: canSend
                             ? () async {
-                                final messenger = ScaffoldMessenger.of(context);
+                                final messenger =
+                                    ScaffoldMessenger.of(context);
+
                                 final message = await context
                                     .read<QuoteState>()
                                     .sendFavorite();
+
                                 messenger.showSnackBar(
-                                  SnackBar(content: Text(message)),
+                                  SnackBar(
+                                    content: Text(message),
+                                  ),
                                 );
                               }
                             : null,
@@ -384,5 +456,104 @@ class _QuoteCard extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+// ==========================================
+// BACKGROUND CORAK SAPI
+// ==========================================
+
+class CowBackgroundPainter extends CustomPainter {
+  const CowBackgroundPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFFEADAC6)
+      ..style = PaintingStyle.fill;
+
+    // Corak kanan atas
+    final spot1 = Path()
+      ..moveTo(size.width * 0.78, 0)
+      ..cubicTo(
+        size.width * 0.65,
+        size.height * 0.04,
+        size.width * 0.95,
+        size.height * 0.08,
+        size.width,
+        size.height * 0.13,
+      )
+      ..lineTo(size.width, 0)
+      ..close();
+
+    canvas.drawPath(spot1, paint);
+
+    // Corak kiri tengah
+    final spot2 = Path()
+      ..moveTo(0, size.height * 0.30)
+      ..cubicTo(
+        size.width * 0.12,
+        size.height * 0.25,
+        size.width * 0.27,
+        size.height * 0.35,
+        size.width * 0.12,
+        size.height * 0.43,
+      )
+      ..cubicTo(
+        size.width * 0.04,
+        size.height * 0.49,
+        size.width * 0.20,
+        size.height * 0.52,
+        0,
+        size.height * 0.57,
+      )
+      ..close();
+
+    canvas.drawPath(spot2, paint);
+
+    // Corak kanan tengah
+    final spot3 = Path()
+      ..moveTo(size.width, size.height * 0.53)
+      ..cubicTo(
+        size.width * 0.82,
+        size.height * 0.47,
+        size.width * 0.73,
+        size.height * 0.59,
+        size.width,
+        size.height * 0.65,
+      )
+      ..close();
+
+    canvas.drawPath(spot3, paint);
+
+    // Corak bawah
+    final spot4 = Path()
+      ..moveTo(0, size.height * 0.88)
+      ..cubicTo(
+        size.width * 0.18,
+        size.height * 0.78,
+        size.width * 0.27,
+        size.height * 0.97,
+        size.width * 0.48,
+        size.height * 0.91,
+      )
+      ..cubicTo(
+        size.width * 0.75,
+        size.height * 0.85,
+        size.width * 0.82,
+        size.height * 0.78,
+        size.width,
+        size.height * 0.86,
+      )
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+
+    canvas.drawPath(spot4, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CowBackgroundPainter oldDelegate) {
+    return false;
   }
 }
