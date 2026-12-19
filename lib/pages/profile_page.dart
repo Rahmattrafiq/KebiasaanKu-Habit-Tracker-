@@ -1,9 +1,11 @@
 
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../models/user_profile.dart';
 import '../state/account_state.dart';
+import '../state/habit_state.dart';
 import '../utils/app_colors.dart';
 import '../widgets/soft_card.dart';
 import 'settings_page.dart';
@@ -11,6 +13,9 @@ import 'edit_profile_page.dart';
 
 class ProfilePage extends StatelessWidget {
   const ProfilePage({super.key});
+
+  static const Color brown = Color(0xFF61351F);
+  static const Color cream = Color(0xFFF6EFE3);
 
   Future<void> _confirmLogout(BuildContext context) async {
     final account = context.read<AccountState>();
@@ -24,13 +29,11 @@ class ProfilePage extends StatelessWidget {
         ),
         actions: [
           TextButton(
-            onPressed: () =>
-                Navigator.pop(dialogContext, false),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Batal'),
           ),
           FilledButton(
-            onPressed: () =>
-                Navigator.pop(dialogContext, true),
+            onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Keluar'),
           ),
         ],
@@ -42,7 +45,6 @@ class ProfilePage extends StatelessWidget {
     }
   }
 
-  // Membuka halaman Edit Profil
   void _openEditProfile(BuildContext context) {
     Navigator.push(
       context,
@@ -52,10 +54,78 @@ class ProfilePage extends StatelessWidget {
     );
   }
 
+  void _showAchievements(BuildContext context) {
+    final state = context.read<HabitState>();
+
+    int bestStreak = 0;
+
+    for (final habit in state.habits) {
+      final streak = state.streakOf(habit.id);
+
+      if (streak > bestStreak) {
+        bestStreak = streak;
+      }
+    }
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: cream,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(30),
+        ),
+      ),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.emoji_events_rounded,
+                size: 64,
+                color: Color(0xFFE9AD42),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Pencapaian Kamu',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  color: brown,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Setiap langkah kecil adalah kemajuan.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 20),
+              _AchievementTile(
+                icon: Icons.check_circle_outline_rounded,
+                title: 'Kebiasaan aktif',
+                value: '${state.habits.length}',
+              ),
+              const SizedBox(height: 10),
+              _AchievementTile(
+                icon: Icons.local_fire_department_rounded,
+                title: 'Streak aktif tertinggi',
+                value: '$bestStreak hari',
+              ),
+              const SizedBox(height: 20),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final user = context.select<AccountState, UserProfile?>(
-      (s) => s.currentUser,
+    final user = context.watch<AccountState>().currentUser;
+
+    final totalHabits = context.select<HabitState, int>(
+      (state) => state.habits.length,
     );
 
     if (user == null) {
@@ -64,178 +134,787 @@ class ProfilePage extends StatelessWidget {
 
     final scheme = Theme.of(context).colorScheme;
 
+    final photoPath = user.photoPath;
+
+    final bool hasPhoto = photoPath != null &&
+        photoPath.isNotEmpty &&
+        File(photoPath).existsSync();
+
     return Scaffold(
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          children: [
-            Text(
-              'Profil',
-              style: Theme.of(context)
-                  .textTheme
-                  .headlineSmall
-                  ?.copyWith(fontWeight: FontWeight.w700),
+      backgroundColor: cream,
+      body: Stack(
+        children: [
+          // Ornamen gelombang latar belakang
+          const Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(
+                painter: _ProfileBackgroundPainter(),
+              ),
             ),
+          ),
 
-            const SizedBox(height: 20),
+          SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(
+                18, 12, 18, 30,
+              ),
+              children: [
+                // Judul halaman
+                const Text(
+                  'Profil',
+                  style: TextStyle(
+                    fontSize: 27,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF292018),
+                    height: 1.2,
+                  ),
+                ),
 
-            // Kartu profil yang dapat ditekan
-            Material(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(28),
-              child: InkWell(
-                key: const Key('profile_edit'),
-                borderRadius: BorderRadius.circular(28),
-                onTap: () => _openEditProfile(context),
-                child: Ink(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [
-                        AppColors.primaryDeep,
-                        AppColors.primary,
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
+                const SizedBox(height: 5),
+
+                Text(
+                  'Kelola akun dan pengaturan aplikasi',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+
+                const SizedBox(height: 18),
+
+                // Kartu profil
+                Material(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(24),
+                  child: InkWell(
+                    key: const Key('profile_edit'),
+                    borderRadius: BorderRadius.circular(24),
+                    onTap: () => _openEditProfile(context),
+                    child: Ink(
+                      padding: const EdgeInsets.all(17),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [
+                            AppColors.primaryDeep,
+                            AppColors.primary,
+                          ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(24),
+                        boxShadow: [
+                          BoxShadow(
+                            color: brown.withValues(alpha: 0.12),
+                            blurRadius: 18,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          // Foto profil
+                          CircleAvatar(
+                            radius: 36,
+                            backgroundColor:
+                                Colors.white.withValues(alpha: 0.20),
+                            backgroundImage: hasPhoto
+                                ? FileImage(File(photoPath!))
+                                : null,
+                            child: hasPhoto
+                                ? null
+                                : Text(
+                                    user.initial,
+                                    style: const TextStyle(
+                                      fontSize: 30,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                          ),
+
+                          const SizedBox(width: 16),
+
+                          // Nama dan email pengguna
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment:
+                                  CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  user.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 21,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+
+                                const SizedBox(height: 3),
+
+                                Text(
+                                  user.email,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: Colors.white.withValues(
+                                      alpha: 0.85,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          const SizedBox(width: 8),
+
+                          const Icon(
+                            Icons.edit_outlined,
+                            size: 23,
+                            color: Colors.white,
+                          ),
+                        ],
+                      ),
                     ),
-                    borderRadius: BorderRadius.circular(28),
+                  ),
+                ),
+
+                const SizedBox(height: 16),
+
+                // Banner motivasi
+                const _MotivationBanner(),
+
+                const SizedBox(height: 16),
+
+                // Menu profil
+                SoftCard(
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    children: [
+                      _ProfileMenu(
+                        icon: Icons.settings_outlined,
+                        title: 'Pengaturan',
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) =>
+                                const SettingsPage(),
+                          ),
+                        ),
+                      ),
+
+                      const _MenuDivider(),
+
+                      _ProfileMenu(
+                        icon: Icons.emoji_events_outlined,
+                        title: 'Pencapaian',
+                        onTap: () => _showAchievements(context),
+                      ),
+
+                      const _MenuDivider(),
+
+                      _ProfileMenu(
+                        icon: Icons.info_outline_rounded,
+                        title: 'Tentang aplikasi',
+                        onTap: () => showAboutDialog(
+                          context: context,
+                          applicationName: 'KebiasaanKu',
+                          applicationVersion: '1.0.0',
+                          applicationLegalese:
+                              'Proyek Akhir Pemrograman Mobile',
+                          applicationIcon: const Icon(
+                            Icons.local_fire_department_rounded,
+                            color: Color(0xFFE9AD42),
+                            size: 40,
+                          ),
+                        ),
+                      ),
+
+                      const _MenuDivider(),
+
+                      ListTile(
+                        key: const Key('profile_logout'),
+                        contentPadding:
+                            const EdgeInsets.symmetric(
+                          horizontal: 18,
+                        ),
+                        leading: Icon(
+                          Icons.logout_rounded,
+                          color: scheme.error,
+                          size: 25,
+                        ),
+                        title: Text(
+                          'Keluar',
+                          style: TextStyle(
+                            fontSize: 15,
+                            color: scheme.error,
+                          ),
+                        ),
+                        onTap: () => _confirmLogout(context),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 22),
+
+                // Informasi akun
+                const Text(
+                  'Informasi Akun',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: brown,
+                  ),
+                ),
+
+                const SizedBox(height: 10),
+
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 16,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFFCF7),
+                    borderRadius: BorderRadius.circular(20),
                     boxShadow: [
                       BoxShadow(
-                        color: AppColors.primary.withValues(
-                          alpha: 0.30,
-                        ),
-                        blurRadius: 24,
-                        offset: const Offset(0, 12),
+                        color: brown.withValues(alpha: 0.04),
+                        blurRadius: 15,
+                        offset: const Offset(0, 6),
                       ),
                     ],
                   ),
                   child: Row(
                     children: [
-                      CircleAvatar(
-                        radius: 34,
-                        backgroundColor:
-                            Colors.white.withValues(alpha: 0.22),
-                        child: Text(
-                          user.initial,
-                          style: const TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
+                      const Expanded(
+                        child: _AccountInfo(
+                          icon: Icons.calendar_today_outlined,
+                          label: 'Bergabung sejak',
+                          value: 'Belum tersedia',
                         ),
                       ),
 
-                      const SizedBox(width: 16),
+                      Container(
+                        width: 1,
+                        height: 38,
+                        color: const Color(0xFFE6DDD2),
+                      ),
+
+                      const SizedBox(width: 14),
 
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment:
-                              CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              user.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              user.email,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Colors.white.withValues(
-                                  alpha: 0.85,
-                                ),
-                              ),
-                            ),
-                          ],
+                        child: _AccountInfo(
+                          icon: Icons.star_border_rounded,
+                          label: 'Total Kebiasaan',
+                          value: '$totalHabits',
                         ),
-                      ),
-
-                      const Icon(
-                        Icons.edit_outlined,
-                        color: Colors.white70,
                       ),
                     ],
                   ),
                 ),
-              ),
-            ),
 
-            const SizedBox(height: 20),
+                const SizedBox(height: 24),
 
-            SoftCard(
-              padding: EdgeInsets.zero,
-              child: Column(
-                children: [
-                  ListTile(
-                    leading: const Icon(
-                      Icons.settings_outlined,
-                    ),
-                    title: const Text('Pengaturan'),
-                    trailing: const Icon(
-                      Icons.chevron_right_rounded,
-                    ),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) =>
-                            const SettingsPage(),
+                // Footer aplikasi
+                Row(
+                  children: [
+                    Expanded(
+                      child: Divider(
+                        color: brown.withValues(alpha: 0.25),
                       ),
                     ),
-                  ),
 
-                  const Divider(
-                    height: 1,
-                    indent: 16,
-                    endIndent: 16,
-                  ),
-
-                  ListTile(
-                    leading: const Icon(
-                      Icons.info_outline_rounded,
-                    ),
-                    title: const Text('Tentang aplikasi'),
-                    onTap: () => showAboutDialog(
-                      context: context,
-                      applicationName: 'KebiasaanKu',
-                      applicationVersion: '1.0.0',
-                      applicationLegalese:
-                          'Proyek Akhir Pemrograman Mobile',
-                    ),
-                  ),
-
-                  const Divider(
-                    height: 1,
-                    indent: 16,
-                    endIndent: 16,
-                  ),
-
-                  ListTile(
-                    key: const Key('profile_logout'),
-                    leading: Icon(
-                      Icons.logout_rounded,
-                      color: scheme.error,
-                    ),
-                    title: Text(
-                      'Keluar',
-                      style: TextStyle(
-                        color: scheme.error,
+                    const Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 18,
+                      ),
+                      child: Column(
+                        children: [
+                          Text(
+                            'Habit Tracker',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF968374),
+                            ),
+                          ),
+                          Text(
+                            'Versi 1.0.0',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Color(0xFF968374),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    onTap: () => _confirmLogout(context),
-                  ),
-                ],
-              ),
+
+                    Expanded(
+                      child: Divider(
+                        color: brown.withValues(alpha: 0.25),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 20),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
+  }
+}
+
+// Menu profil
+class _ProfileMenu extends StatelessWidget {
+  const _ProfileMenu({
+    required this.icon,
+    required this.title,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: 18,
+      ),
+      leading: Icon(
+        icon,
+        color: const Color(0xFF61351F),
+        size: 25,
+      ),
+      title: Text(
+        title,
+        style: const TextStyle(fontSize: 15),
+      ),
+      trailing: const Icon(
+        Icons.chevron_right_rounded,
+        size: 23,
+      ),
+      onTap: onTap,
+    );
+  }
+}
+
+// Garis pemisah menu
+class _MenuDivider extends StatelessWidget {
+  const _MenuDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Divider(
+      height: 1,
+      thickness: 1,
+      indent: 14,
+      endIndent: 14,
+      color: Color(0xFFECE4DA),
+    );
+  }
+}
+
+// Banner motivasi
+class _MotivationBanner extends StatelessWidget {
+  const _MotivationBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: const Color(0xFFF3E5D2),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: const Color(0xFFEADBC8),
+        ),
+      ),
+      child: Stack(
+        children: [
+          const Positioned.fill(
+            child: CustomPaint(
+              painter: _BannerBackgroundPainter(),
+            ),
+          ),
+
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 16,
+            ),
+            child: Row(
+              children: [
+                const SizedBox(
+                  width: 83,
+                  height: 70,
+                  child: CustomPaint(
+                    painter: _PlantPainter(),
+                  ),
+                ),
+
+                const SizedBox(width: 12),
+
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment:
+                        CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Setiap langkah kecil berarti.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF54311F),
+                        ),
+                      ),
+
+                      const SizedBox(height: 5),
+
+                      Text(
+                        'Bangun kebiasaan baik hari ini '
+                        'untuk menjadi versi terbaik '
+                        'dirimu esok hari.',
+                        style: TextStyle(
+                          fontSize: 11,
+                          height: 1.5,
+                          color: Colors.brown.shade700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// Informasi akun
+class _AccountInfo extends StatelessWidget {
+  const _AccountInfo({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(
+          icon,
+          size: 25,
+          color: const Color(0xFF61351F),
+        ),
+
+        const SizedBox(width: 9),
+
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: Color(0xFF75675D),
+                ),
+              ),
+
+              const SizedBox(height: 3),
+
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF35251C),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// Kartu pencapaian
+class _AchievementTile extends StatelessWidget {
+  const _AchievementTile({
+    required this.icon,
+    required this.title,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String title;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            icon,
+            color: const Color(0xFFE9AD42),
+            size: 28,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(title),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF61351F),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// Ilustrasi tanaman
+class _PlantPainter extends CustomPainter {
+  const _PlantPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+
+    canvas.scale(
+      size.width / 100,
+      size.height / 90,
+    );
+
+    final paint = Paint()
+      ..style = PaintingStyle.fill;
+
+    // Tanah
+    paint.color = const Color(0xFF96704D);
+
+    final soil = Path()
+      ..moveTo(20, 78)
+      ..quadraticBezierTo(22, 66, 36, 67)
+      ..quadraticBezierTo(50, 48, 63, 67)
+      ..quadraticBezierTo(78, 65, 82, 78)
+      ..quadraticBezierTo(51, 86, 20, 78)
+      ..close();
+
+    canvas.drawPath(soil, paint);
+
+    // Batang tanaman
+    paint
+      ..color = const Color(0xFF527347)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.5
+      ..strokeCap = StrokeCap.round;
+
+    final stem = Path()
+      ..moveTo(51, 67)
+      ..quadraticBezierTo(49, 43, 39, 30)
+      ..moveTo(51, 54)
+      ..quadraticBezierTo(61, 35, 70, 27);
+
+    canvas.drawPath(stem, paint);
+
+    // Daun kiri
+    paint
+      ..style = PaintingStyle.fill
+      ..color = const Color(0xFF71935D);
+
+    final leftLeaf = Path()
+      ..moveTo(49, 44)
+      ..quadraticBezierTo(15, 44, 17, 15)
+      ..quadraticBezierTo(50, 12, 49, 44)
+      ..close();
+
+    canvas.drawPath(leftLeaf, paint);
+
+    // Daun kanan
+    paint.color = const Color(0xFF5D854E);
+
+    final rightLeaf = Path()
+      ..moveTo(53, 46)
+      ..quadraticBezierTo(54, 14, 85, 19)
+      ..quadraticBezierTo(87, 46, 53, 46)
+      ..close();
+
+    canvas.drawPath(rightLeaf, paint);
+
+    // Bintang kecil
+    paint.color = const Color(0xFFE9B557);
+
+    _drawSparkle(canvas, paint, 89, 7, 7);
+    _drawSparkle(canvas, paint, 8, 51, 5);
+
+    canvas.restore();
+  }
+
+  void _drawSparkle(
+    Canvas canvas,
+    Paint paint,
+    double x,
+    double y,
+    double r,
+  ) {
+    final sparkle = Path()
+      ..moveTo(x, y - r)
+      ..quadraticBezierTo(x + 1, y - 1, x + r, y)
+      ..quadraticBezierTo(x + 1, y + 1, x, y + r)
+      ..quadraticBezierTo(x - 1, y + 1, x - r, y)
+      ..quadraticBezierTo(x - 1, y - 1, x, y - r)
+      ..close();
+
+    canvas.drawPath(sparkle, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) {
+    return false;
+  }
+}
+
+// Ornamen banner
+class _BannerBackgroundPainter extends CustomPainter {
+  const _BannerBackgroundPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFFEAD2B7);
+
+    final w = size.width;
+    final h = size.height;
+
+    final left = Path()
+      ..moveTo(0, h * 0.80)
+      ..cubicTo(
+        w * 0.13, h * 0.50,
+        w * 0.23, h * 0.68,
+        w * 0.30, h,
+      )
+      ..lineTo(0, h)
+      ..close();
+
+    canvas.drawPath(left, paint);
+
+    final right = Path()
+      ..moveTo(w * 0.90, 0)
+      ..quadraticBezierTo(
+        w * 0.91, h * 0.18,
+        w * 0.97, h * 0.23,
+      )
+      ..quadraticBezierTo(
+        w, h * 0.25,
+        w, h * 0.45,
+      )
+      ..lineTo(w, 0)
+      ..close();
+
+    canvas.drawPath(right, paint);
+
+    final bottom = Path()
+      ..moveTo(w * 0.72, h)
+      ..quadraticBezierTo(
+        w * 0.80, h * 0.76,
+        w * 0.88, h * 0.86,
+      )
+      ..quadraticBezierTo(
+        w * 0.94, h * 0.90,
+        w, h * 0.60,
+      )
+      ..lineTo(w, h)
+      ..close();
+
+    canvas.drawPath(bottom, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) {
+    return false;
+  }
+}
+
+// Gelombang latar belakang halaman
+class _ProfileBackgroundPainter extends CustomPainter {
+  const _ProfileBackgroundPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFFEBDCC8);
+
+    final w = size.width;
+    final h = size.height;
+
+    // Gelombang kanan atas
+    final top = Path()
+      ..moveTo(w * 0.91, 0)
+      ..cubicTo(
+        w * 0.82, h * 0.02,
+        w * 0.96, h * 0.08,
+        w * 0.73, h * 0.10,
+      )
+      ..quadraticBezierTo(
+        w * 0.62, h * 0.13,
+        w * 0.76, h * 0.16,
+      )
+      ..quadraticBezierTo(
+        w * 0.91, h * 0.15,
+        w, h * 0.09,
+      )
+      ..lineTo(w, 0)
+      ..close();
+
+    canvas.drawPath(top, paint);
+
+    // Gelombang bagian bawah
+    final bottom = Path()
+      ..moveTo(0, h * 0.88)
+      ..cubicTo(
+        w * 0.19, h * 0.87,
+        w * 0.23, h * 0.97,
+        w * 0.48, h * 0.96,
+      )
+      ..cubicTo(
+        w * 0.78, h * 0.98,
+        w * 0.82, h * 0.85,
+        w, h * 0.84,
+      )
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..close();
+
+    canvas.drawPath(bottom, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) {
+    return false;
   }
 }

@@ -4,17 +4,16 @@ import '../models/user_profile.dart';
 /// Error autentikasi dengan pesan siap tampil untuk pengguna.
 class AuthException implements Exception {
   AuthException(this.message);
+
   final String message;
 
   @override
   String toString() => message;
 }
 
-/// Antarmuka autentikasi. Dibuat abstrak agar mudah diganti dengan fake saat test.
 abstract class AuthService {
   UserProfile? get currentUser;
 
-  /// Emit saat pengguna masuk atau keluar (dan sekali saat sesi dipulihkan).
   Stream<UserProfile?> authStateChanges();
 
   Future<void> register({
@@ -28,6 +27,8 @@ abstract class AuthService {
   Future<void> logout();
 
   Future<void> updateName(String name);
+
+  Future<void> updatePhotoUrl(String photoUrl);
 }
 
 class FirebaseAuthService implements AuthService {
@@ -38,10 +39,18 @@ class FirebaseAuthService implements AuthService {
 
   static UserProfile? _toProfile(User? user) {
     if (user == null) return null;
+
     final email = user.email ?? '';
     final displayName = user.displayName?.trim() ?? '';
-    final name = displayName.isNotEmpty ? displayName : email.split('@').first;
-    return UserProfile(name: name, email: email, uid: user.uid);
+    final name =
+        displayName.isNotEmpty ? displayName : email.split('@').first;
+
+    return UserProfile(
+      name: name,
+      email: email,
+      uid: user.uid,
+      photoUrl: user.photoURL,
+    );
   }
 
   @override
@@ -58,11 +67,14 @@ class FirebaseAuthService implements AuthService {
     required String password,
   }) async {
     try {
-      final credential = await _auth.createUserWithEmailAndPassword(
+      final credential =
+          await _auth.createUserWithEmailAndPassword(
         email: email,
         password: password,
       );
+
       await credential.user?.updateDisplayName(name);
+      await credential.user?.reload();
     } on FirebaseAuthException catch (e) {
       throw AuthException(_message(e));
     }
@@ -71,7 +83,10 @@ class FirebaseAuthService implements AuthService {
   @override
   Future<void> login(String email, String password) async {
     try {
-      await _auth.signInWithEmailAndPassword(email: email, password: password);
+      await _auth.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
     } on FirebaseAuthException catch (e) {
       throw AuthException(_message(e));
     }
@@ -83,11 +98,29 @@ class FirebaseAuthService implements AuthService {
   @override
   Future<void> updateName(String name) async {
     final user = _auth.currentUser;
+
     if (user == null) {
       throw AuthException('Sesi berakhir. Silakan masuk lagi.');
     }
+
     try {
       await user.updateDisplayName(name);
+      await user.reload();
+    } on FirebaseAuthException catch (e) {
+      throw AuthException(_message(e));
+    }
+  }
+
+  @override
+  Future<void> updatePhotoUrl(String photoUrl) async {
+    final user = _auth.currentUser;
+
+    if (user == null) {
+      throw AuthException('Sesi berakhir. Silakan masuk lagi.');
+    }
+
+    try {
+      await user.updatePhotoURL(photoUrl);
       await user.reload();
     } on FirebaseAuthException catch (e) {
       throw AuthException(_message(e));
