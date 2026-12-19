@@ -1,5 +1,9 @@
 # kebiasaanku
 
+Berkas README.md memuat: nama dan deskripsi aplikasi, anggota kelompok beserta pembagian tugas,
+daftar fitur, cara menjalankan aplikasi, cara menjalankan test, endpoint API yang dipakai, serta struktur
+data Firestore dan SQLite
+
 A new Flutter project.
 
 ## Getting Started

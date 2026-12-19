@@ -1,11 +1,13 @@
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'auth_gate.dart';
 import 'firebase_options.dart';
 import 'services/auth_service.dart';
+import 'services/cloud_service.dart';
 import 'services/quote_service.dart';
+import 'services/sync_service.dart';
 import 'state/account_state.dart';
 import 'state/habit_state.dart';
 import 'state/quote_state.dart';
@@ -21,20 +23,35 @@ Future<void> main() async {
 
   final settings = SettingsStorage();
   final AuthService authService = FirebaseAuthService();
+  final CloudService cloud = FirestoreCloudService();
+  final localDb = LocalDb();
+  final sync = SyncService(
+    db: localDb,
+    cloud: cloud,
+    onlineChanges: Connectivity().onConnectivityChanged.map(
+          (results) => results.any((r) => r != ConnectivityResult.none),
+        ),
+  );
+
   final account = AccountState(authService);
-  final habits = HabitState(db: LocalDb());
+  final habits = HabitState(db: localDb, sync: sync);
   final quote = QuoteState(service: QuoteService(), storage: settings);
   final theme = ThemeState(settings);
+
   await Future.wait([
     account.restoreSession(),
     theme.load(),
-    habits.load(),
+    habits.bindUser(authService.currentUser?.uid),
   ]);
+
+  // Data kebiasaan mengikuti akun: masuk -> muat data akun itu, keluar -> kosongkan.
+  authService.authStateChanges().listen((user) => habits.bindUser(user?.uid));
 
   runApp(
     MultiProvider(
       providers: [
         Provider<AuthService>.value(value: authService),
+        Provider<CloudService>.value(value: cloud),
         ChangeNotifierProvider.value(value: account),
         ChangeNotifierProvider.value(value: habits),
         ChangeNotifierProvider.value(value: quote),

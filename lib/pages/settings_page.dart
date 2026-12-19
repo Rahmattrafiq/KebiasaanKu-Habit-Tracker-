@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../state/theme_state.dart';
+import '../widgets/cloud_sync_card.dart';
 import '../widgets/soft_card.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -37,6 +38,8 @@ class SettingsPage extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(height: 16),
+          const CloudSyncCard(),
         ],
       ),
     );

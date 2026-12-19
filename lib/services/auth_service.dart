@@ -41,7 +41,7 @@ class FirebaseAuthService implements AuthService {
     final email = user.email ?? '';
     final displayName = user.displayName?.trim() ?? '';
     final name = displayName.isNotEmpty ? displayName : email.split('@').first;
-    return UserProfile(name: name, email: email);
+    return UserProfile(name: name, email: email, uid: user.uid);
   }
 
   @override
