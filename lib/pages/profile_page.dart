@@ -1,4 +1,3 @@
-
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -218,7 +217,7 @@ class ProfilePage extends StatelessWidget {
                             backgroundColor:
                                 Colors.white.withValues(alpha: 0.20),
                             backgroundImage: hasPhoto
-                                ? FileImage(File(photoPath!))
+                                ? FileImage(File(photoPath))
                                 : null,
                             child: hasPhoto
                                 ? null

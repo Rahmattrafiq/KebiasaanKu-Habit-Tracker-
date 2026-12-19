@@ -1,4 +1,3 @@
-
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -65,7 +64,7 @@ class _HomePageState extends State<HomePage> {
                     radius: 26,
                     backgroundColor: AppColors.primary,
                     backgroundImage: hasPhoto
-                        ? FileImage(File(photoPath!))
+                        ? FileImage(File(photoPath))
                         : null,
                     child: hasPhoto
                         ? null
@@ -431,9 +430,9 @@ class _QuoteCard extends StatelessWidget {
                 ],
               );
             } else {
-              final result = snapshot.data!;
+              final result = snapshot.data;
 
-              if (result.quote.text.trim().isEmpty) {
+              if (result == null || result.quote.text.trim().isEmpty) {
                 // Kondisi kutipan kosong
                 content = const Text(
                   'Belum ada kutipan untuk hari ini.',
