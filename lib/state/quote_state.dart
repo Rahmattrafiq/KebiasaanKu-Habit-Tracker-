@@ -13,10 +13,7 @@ class QuoteResult {
 }
 
 class QuoteState extends ChangeNotifier {
-  QuoteState({required QuoteService service, required SettingsStorage storage})
-      : _service = service,
-        _storage = storage;
-
+  QuoteState({required this._service, required this._storage});
   final QuoteService _service;
   final SettingsStorage _storage;
 

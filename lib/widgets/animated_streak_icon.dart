@@ -1,7 +1,4 @@
-
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import '../widgets/animated_streak_icon.dart';
 
 class AnimatedStreakIcon extends StatefulWidget {
   const AnimatedStreakIcon({super.key, this.size = 30});
