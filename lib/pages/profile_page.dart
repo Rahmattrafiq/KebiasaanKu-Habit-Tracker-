@@ -1,3 +1,4 @@
+
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -55,6 +56,7 @@ class ProfilePage extends StatelessWidget {
 
   void _showAchievements(BuildContext context) {
     final state = context.read<HabitState>();
+    final scheme = Theme.of(context).colorScheme;
 
     int bestStreak = 0;
 
@@ -68,7 +70,8 @@ class ProfilePage extends StatelessWidget {
 
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: cream,
+      backgroundColor: scheme.surface,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(30),
@@ -80,24 +83,27 @@ class ProfilePage extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
+              Icon(
                 Icons.emoji_events_rounded,
                 size: 64,
-                color: Color(0xFFE9AD42),
+                color: const Color(0xFFE9AD42),
               ),
               const SizedBox(height: 12),
-              const Text(
+              Text(
                 'Pencapaian Kamu',
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w700,
-                  color: brown,
+                  color: scheme.onSurface,
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Setiap langkah kecil adalah kemajuan.',
                 textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
               const SizedBox(height: 20),
               _AchievementTile(
@@ -131,7 +137,13 @@ class ProfilePage extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+
+    final background = scheme.surface;
+    final primaryText = scheme.onSurface;
+    final secondaryText = scheme.onSurfaceVariant;
 
     final photoPath = user.photoPath;
 
@@ -140,14 +152,20 @@ class ProfilePage extends StatelessWidget {
         File(photoPath).existsSync();
 
     return Scaffold(
-      backgroundColor: cream,
+      backgroundColor: background,
       body: Stack(
         children: [
-          // Ornamen gelombang latar belakang
-          const Positioned.fill(
+          // Ornamen latar belakang menyesuaikan tema.
+          Positioned.fill(
             child: IgnorePointer(
               child: CustomPaint(
-                painter: _ProfileBackgroundPainter(),
+                painter: _ProfileBackgroundPainter(
+                  color: dark
+                      ? scheme.surfaceContainerHighest.withValues(
+                          alpha: 0.30,
+                        )
+                      : const Color(0xFFEBDCC8),
+                ),
               ),
             ),
           ),
@@ -158,13 +176,13 @@ class ProfilePage extends StatelessWidget {
                 18, 12, 18, 30,
               ),
               children: [
-                // Judul halaman
-                const Text(
+                // Judul halaman.
+                Text(
                   'Profil',
                   style: TextStyle(
                     fontSize: 27,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF292018),
+                    color: primaryText,
                     height: 1.2,
                   ),
                 ),
@@ -175,13 +193,13 @@ class ProfilePage extends StatelessWidget {
                   'Kelola akun dan pengaturan aplikasi',
                   style: TextStyle(
                     fontSize: 13,
-                    color: scheme.onSurfaceVariant,
+                    color: secondaryText,
                   ),
                 ),
 
                 const SizedBox(height: 18),
 
-                // Kartu profil
+                // Kartu profil.
                 Material(
                   color: Colors.transparent,
                   borderRadius: BorderRadius.circular(24),
@@ -192,7 +210,7 @@ class ProfilePage extends StatelessWidget {
                     child: Ink(
                       padding: const EdgeInsets.all(17),
                       decoration: BoxDecoration(
-                        gradient: const LinearGradient(
+                        gradient: LinearGradient(
                           colors: [
                             AppColors.primaryDeep,
                             AppColors.primary,
@@ -203,7 +221,9 @@ class ProfilePage extends StatelessWidget {
                         borderRadius: BorderRadius.circular(24),
                         boxShadow: [
                           BoxShadow(
-                            color: brown.withValues(alpha: 0.12),
+                            color: brown.withValues(
+                              alpha: dark ? 0.05 : 0.12,
+                            ),
                             blurRadius: 18,
                             offset: const Offset(0, 8),
                           ),
@@ -211,11 +231,12 @@ class ProfilePage extends StatelessWidget {
                       ),
                       child: Row(
                         children: [
-                          // Foto profil
+                          // Foto profil.
                           CircleAvatar(
                             radius: 36,
-                            backgroundColor:
-                                Colors.white.withValues(alpha: 0.20),
+                            backgroundColor: Colors.white.withValues(
+                              alpha: 0.20,
+                            ),
                             backgroundImage: hasPhoto
                                 ? FileImage(File(photoPath))
                                 : null,
@@ -233,7 +254,7 @@ class ProfilePage extends StatelessWidget {
 
                           const SizedBox(width: 16),
 
-                          // Nama dan email pengguna
+                          // Nama dan email.
                           Expanded(
                             child: Column(
                               crossAxisAlignment:
@@ -249,9 +270,7 @@ class ProfilePage extends StatelessWidget {
                                     color: Colors.white,
                                   ),
                                 ),
-
                                 const SizedBox(height: 3),
-
                                 Text(
                                   user.email,
                                   maxLines: 1,
@@ -282,12 +301,12 @@ class ProfilePage extends StatelessWidget {
 
                 const SizedBox(height: 16),
 
-                // Banner motivasi
+                // Banner motivasi.
                 const _MotivationBanner(),
 
                 const SizedBox(height: 16),
 
-                // Menu profil
+                // Menu profil.
                 SoftCard(
                   padding: EdgeInsets.zero,
                   child: Column(
@@ -359,13 +378,15 @@ class ProfilePage extends StatelessWidget {
 
                 const SizedBox(height: 22),
 
-                // Informasi akun
-                const Text(
+                // Informasi akun.
+                Text(
                   'Informasi Akun',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: brown,
+                    color: dark
+                        ? primaryText
+                        : brown,
                   ),
                 ),
 
@@ -377,15 +398,19 @@ class ProfilePage extends StatelessWidget {
                     vertical: 16,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFFCF7),
+                    color: dark
+                        ? scheme.surfaceContainerHighest
+                        : const Color(0xFFFFFCF7),
                     borderRadius: BorderRadius.circular(20),
-                    boxShadow: [
-                      BoxShadow(
-                        color: brown.withValues(alpha: 0.04),
-                        blurRadius: 15,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
+                    boxShadow: dark
+                        ? null
+                        : [
+                            BoxShadow(
+                              color: brown.withValues(alpha: 0.04),
+                              blurRadius: 15,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
                   ),
                   child: Row(
                     children: [
@@ -400,7 +425,7 @@ class ProfilePage extends StatelessWidget {
                       Container(
                         width: 1,
                         height: 38,
-                        color: const Color(0xFFE6DDD2),
+                        color: scheme.outlineVariant,
                       ),
 
                       const SizedBox(width: 14),
@@ -418,17 +443,17 @@ class ProfilePage extends StatelessWidget {
 
                 const SizedBox(height: 24),
 
-                // Footer aplikasi
+                // Footer aplikasi.
                 Row(
                   children: [
                     Expanded(
                       child: Divider(
-                        color: brown.withValues(alpha: 0.25),
+                        color: scheme.outlineVariant,
                       ),
                     ),
 
-                    const Padding(
-                      padding: EdgeInsets.symmetric(
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
                         horizontal: 18,
                       ),
                       child: Column(
@@ -437,14 +462,14 @@ class ProfilePage extends StatelessWidget {
                             'Habit Tracker',
                             style: TextStyle(
                               fontSize: 12,
-                              color: Color(0xFF968374),
+                              color: secondaryText,
                             ),
                           ),
                           Text(
                             'Versi 1.0.0',
                             style: TextStyle(
                               fontSize: 11,
-                              color: Color(0xFF968374),
+                              color: secondaryText,
                             ),
                           ),
                         ],
@@ -453,7 +478,7 @@ class ProfilePage extends StatelessWidget {
 
                     Expanded(
                       child: Divider(
-                        color: brown.withValues(alpha: 0.25),
+                        color: scheme.outlineVariant,
                       ),
                     ),
                   ],
@@ -469,7 +494,7 @@ class ProfilePage extends StatelessWidget {
   }
 }
 
-// Menu profil
+// Menu profil.
 class _ProfileMenu extends StatelessWidget {
   const _ProfileMenu({
     required this.icon,
@@ -483,64 +508,81 @@ class _ProfileMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(
         horizontal: 18,
       ),
       leading: Icon(
         icon,
-        color: const Color(0xFF61351F),
+        color: scheme.primary,
         size: 25,
       ),
       title: Text(
         title,
-        style: const TextStyle(fontSize: 15),
+        style: TextStyle(
+          fontSize: 15,
+          color: scheme.onSurface,
+        ),
       ),
-      trailing: const Icon(
+      trailing: Icon(
         Icons.chevron_right_rounded,
         size: 23,
+        color: scheme.onSurfaceVariant,
       ),
       onTap: onTap,
     );
   }
 }
 
-// Garis pemisah menu
+// Garis pemisah menu.
 class _MenuDivider extends StatelessWidget {
   const _MenuDivider();
 
   @override
   Widget build(BuildContext context) {
-    return const Divider(
+    return Divider(
       height: 1,
       thickness: 1,
       indent: 14,
       endIndent: 14,
-      color: Color(0xFFECE4DA),
+      color: Theme.of(context).colorScheme.outlineVariant,
     );
   }
 }
 
-// Banner motivasi
+// Banner motivasi.
 class _MotivationBanner extends StatelessWidget {
   const _MotivationBanner();
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: const Color(0xFFF3E5D2),
+        color: dark
+            ? scheme.surfaceContainerHighest
+            : const Color(0xFFF3E5D2),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: const Color(0xFFEADBC8),
+          color: dark
+              ? scheme.outlineVariant
+              : const Color(0xFFEADBC8),
         ),
       ),
       child: Stack(
         children: [
-          const Positioned.fill(
+          Positioned.fill(
             child: CustomPaint(
-              painter: _BannerBackgroundPainter(),
+              painter: _BannerBackgroundPainter(
+                color: dark
+                    ? scheme.surface.withValues(alpha: 0.30)
+                    : const Color(0xFFEAD2B7),
+              ),
             ),
           ),
 
@@ -563,15 +605,16 @@ class _MotivationBanner extends StatelessWidget {
 
                 Expanded(
                   child: Column(
-                    crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Setiap langkah kecil berarti.',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF54311F),
+                          color: dark
+                              ? scheme.onSurface
+                              : const Color(0xFF54311F),
                         ),
                       ),
 
@@ -584,7 +627,9 @@ class _MotivationBanner extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 11,
                           height: 1.5,
-                          color: Colors.brown.shade700,
+                          color: dark
+                              ? scheme.onSurfaceVariant
+                              : Colors.brown.shade700,
                         ),
                       ),
                     ],
@@ -599,7 +644,7 @@ class _MotivationBanner extends StatelessWidget {
   }
 }
 
-// Informasi akun
+// Informasi akun.
 class _AccountInfo extends StatelessWidget {
   const _AccountInfo({
     required this.icon,
@@ -613,12 +658,14 @@ class _AccountInfo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
     return Row(
       children: [
         Icon(
           icon,
           size: 25,
-          color: const Color(0xFF61351F),
+          color: scheme.primary,
         ),
 
         const SizedBox(width: 9),
@@ -629,9 +676,9 @@ class _AccountInfo extends StatelessWidget {
             children: [
               Text(
                 label,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
-                  color: Color(0xFF75675D),
+                  color: scheme.onSurfaceVariant,
                 ),
               ),
 
@@ -639,10 +686,10 @@ class _AccountInfo extends StatelessWidget {
 
               Text(
                 value,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF35251C),
+                  color: scheme.onSurface,
                 ),
               ),
             ],
@@ -653,7 +700,7 @@ class _AccountInfo extends StatelessWidget {
   }
 }
 
-// Kartu pencapaian
+// Kartu pencapaian.
 class _AchievementTile extends StatelessWidget {
   const _AchievementTile({
     required this.icon,
@@ -667,10 +714,12 @@ class _AchievementTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
     return Container(
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: scheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
@@ -680,15 +729,23 @@ class _AchievementTile extends StatelessWidget {
             color: const Color(0xFFE9AD42),
             size: 28,
           ),
+
           const SizedBox(width: 12),
+
           Expanded(
-            child: Text(title),
+            child: Text(
+              title,
+              style: TextStyle(
+                color: scheme.onSurface,
+              ),
+            ),
           ),
+
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontWeight: FontWeight.w700,
-              color: Color(0xFF61351F),
+              color: scheme.primary,
             ),
           ),
         ],
@@ -697,7 +754,7 @@ class _AchievementTile extends StatelessWidget {
   }
 }
 
-// Ilustrasi tanaman
+// Ilustrasi tanaman.
 class _PlantPainter extends CustomPainter {
   const _PlantPainter();
 
@@ -713,7 +770,7 @@ class _PlantPainter extends CustomPainter {
     final paint = Paint()
       ..style = PaintingStyle.fill;
 
-    // Tanah
+    // Tanah.
     paint.color = const Color(0xFF96704D);
 
     final soil = Path()
@@ -726,7 +783,7 @@ class _PlantPainter extends CustomPainter {
 
     canvas.drawPath(soil, paint);
 
-    // Batang tanaman
+    // Batang tanaman.
     paint
       ..color = const Color(0xFF527347)
       ..style = PaintingStyle.stroke
@@ -741,7 +798,7 @@ class _PlantPainter extends CustomPainter {
 
     canvas.drawPath(stem, paint);
 
-    // Daun kiri
+    // Daun kiri.
     paint
       ..style = PaintingStyle.fill
       ..color = const Color(0xFF71935D);
@@ -754,7 +811,7 @@ class _PlantPainter extends CustomPainter {
 
     canvas.drawPath(leftLeaf, paint);
 
-    // Daun kanan
+    // Daun kanan.
     paint.color = const Color(0xFF5D854E);
 
     final rightLeaf = Path()
@@ -765,7 +822,7 @@ class _PlantPainter extends CustomPainter {
 
     canvas.drawPath(rightLeaf, paint);
 
-    // Bintang kecil
+    // Bintang kecil.
     paint.color = const Color(0xFFE9B557);
 
     _drawSparkle(canvas, paint, 89, 7, 7);
@@ -798,14 +855,17 @@ class _PlantPainter extends CustomPainter {
   }
 }
 
-// Ornamen banner
+// Ornamen banner.
 class _BannerBackgroundPainter extends CustomPainter {
-  const _BannerBackgroundPainter();
+  const _BannerBackgroundPainter({
+    required this.color,
+  });
+
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = const Color(0xFFEAD2B7);
+    final paint = Paint()..color = color;
 
     final w = size.width;
     final h = size.height;
@@ -854,24 +914,27 @@ class _BannerBackgroundPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) {
-    return false;
+  bool shouldRepaint(covariant _BannerBackgroundPainter oldDelegate) {
+    return oldDelegate.color != color;
   }
 }
 
-// Gelombang latar belakang halaman
+// Gelombang latar belakang halaman.
 class _ProfileBackgroundPainter extends CustomPainter {
-  const _ProfileBackgroundPainter();
+  const _ProfileBackgroundPainter({
+    required this.color,
+  });
+
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = const Color(0xFFEBDCC8);
+    final paint = Paint()..color = color;
 
     final w = size.width;
     final h = size.height;
 
-    // Gelombang kanan atas
+    // Gelombang kanan atas.
     final top = Path()
       ..moveTo(w * 0.91, 0)
       ..cubicTo(
@@ -892,7 +955,7 @@ class _ProfileBackgroundPainter extends CustomPainter {
 
     canvas.drawPath(top, paint);
 
-    // Gelombang bagian bawah
+    // Gelombang bagian bawah.
     final bottom = Path()
       ..moveTo(0, h * 0.88)
       ..cubicTo(
@@ -913,7 +976,7 @@ class _ProfileBackgroundPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) {
-    return false;
+  bool shouldRepaint(covariant _ProfileBackgroundPainter oldDelegate) {
+    return oldDelegate.color != color;
   }
 }
