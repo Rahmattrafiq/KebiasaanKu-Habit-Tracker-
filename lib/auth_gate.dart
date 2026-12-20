@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import 'models/user_profile.dart';
 import 'pages/main_shell.dart';
 import 'pages/welcome_page.dart';
 import 'services/auth_service.dart';
+import 'state/account_state.dart';
 
-/// Menentukan halaman awal dari status login Firebase. Sesi yang tersimpan
-/// dipulihkan otomatis, sehingga pengguna tetap masuk setelah aplikasi dibuka ulang.
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
 
@@ -20,20 +20,44 @@ class _AuthGateState extends State<AuthGate> {
   @override
   void initState() {
     super.initState();
+
     _stream = context.read<AuthService>().authStateChanges();
   }
 
   @override
   Widget build(BuildContext context) {
+    final account = context.watch<AccountState>();
+
     return StreamBuilder<UserProfile?>(
       stream: _stream,
       builder: (context, snapshot) {
+
+        // Selama registrasi, jangan masuk Dashboard.
+        if (account.isRegistering) {
+          return const WelcomePage();
+        }
+
+        // Menunggu status autentikasi Firebase.
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
+            body: Center(
+              child: CircularProgressIndicator(),
+            ),
           );
         }
-        return snapshot.data != null ? const MainShell() : const WelcomePage();
+
+        // Menampilkan pesan jika stream mengalami error.
+        if (snapshot.hasError) {
+          return const WelcomePage();
+        }
+
+        // Dashboard hanya untuk pengguna yang sudah login.
+        if (snapshot.data != null && account.isLoggedIn) {
+          return const MainShell();
+        }
+
+        // Pengguna belum login.
+        return const WelcomePage();
       },
     );
   }

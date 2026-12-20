@@ -1,3 +1,4 @@
+
 import 'dart:async';
 import 'dart:io';
 
@@ -18,18 +19,22 @@ class AccountState extends ChangeNotifier {
   StreamSubscription<UserProfile?>? _subscription;
 
   String? _photoPath;
+  bool _isRegistering = false;
+
+  bool get isRegistering => _isRegistering;
 
   UserProfile? get currentUser {
+    if (_isRegistering) return null;
+
     final user = _auth.currentUser;
 
     if (user == null) return null;
 
-    return user.copyWith(
-      photoPath: _photoPath,
-    );
+    return user.copyWith(photoPath: _photoPath);
   }
 
-  bool get isLoggedIn => _auth.currentUser != null;
+  bool get isLoggedIn =>
+      !_isRegistering && _auth.currentUser != null;
 
   String get _photoKey {
     final user = _auth.currentUser;
@@ -54,6 +59,8 @@ class AccountState extends ChangeNotifier {
     await _subscription?.cancel();
 
     _subscription = _auth.authStateChanges().listen((user) async {
+      if (_isRegistering) return;
+
       _photoPath = null;
 
       if (user != null) {
@@ -63,15 +70,23 @@ class AccountState extends ChangeNotifier {
       }
     });
 
-    if (_auth.currentUser != null) {
+    if (_auth.currentUser != null && !_isRegistering) {
       await _loadPhoto();
     }
   }
 
+  // REGISTRASI TANPA LANGSUNG MASUK DASHBOARD
   Future<String?> register(
     UserProfile profile,
     String password,
   ) async {
+    if (_isRegistering) {
+      return 'Registrasi sedang diproses.';
+    }
+
+    _isRegistering = true;
+    notifyListeners();
+
     try {
       await _auth.register(
         name: profile.name,
@@ -79,13 +94,24 @@ class AccountState extends ChangeNotifier {
         password: password,
       );
 
-      await _loadPhoto();
+      // Firebase otomatis login setelah registrasi.
+      // Keluarkan sesi agar pengguna harus login manual.
+      await _auth.logout();
+
+      _photoPath = null;
+
       return null;
     } on AuthException catch (e) {
       return e.message;
+    } catch (e) {
+      return 'Gagal melakukan registrasi: $e';
+    } finally {
+      _isRegistering = false;
+      notifyListeners();
     }
   }
 
+  // LOGIN
   Future<String?> login(
     String email,
     String password,
@@ -93,25 +119,32 @@ class AccountState extends ChangeNotifier {
     try {
       await _auth.login(email, password);
       await _loadPhoto();
+
       return null;
     } on AuthException catch (e) {
       return e.message;
+    } catch (e) {
+      return 'Gagal masuk: $e';
     }
   }
 
+  // UPDATE NAMA PROFIL
   Future<String?> updateProfile({
     required String name,
   }) async {
     try {
       await _auth.updateName(name);
       notifyListeners();
+
       return null;
     } on AuthException catch (e) {
       return e.message;
+    } catch (e) {
+      return 'Gagal memperbarui profil: $e';
     }
   }
 
-  // Mengganti foto profil dari galeri.
+  // GANTI FOTO PROFIL
   Future<String?> updateProfilePhoto() async {
     try {
       final user = _auth.currentUser;
@@ -151,10 +184,8 @@ class AccountState extends ChangeNotifier {
       );
 
       _photoPath = savedFile.path;
-
       notifyListeners();
 
-      // Hapus foto lama setelah foto baru berhasil disimpan.
       if (oldPath != null && oldPath != savedFile.path) {
         final oldFile = File(oldPath);
 
@@ -169,7 +200,7 @@ class AccountState extends ChangeNotifier {
     }
   }
 
-  // Menghapus foto profil.
+  // HAPUS FOTO PROFIL
   Future<String?> removeProfilePhoto() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -194,8 +225,10 @@ class AccountState extends ChangeNotifier {
     }
   }
 
+  // LOGOUT
   Future<void> logout() async {
     await _auth.logout();
+
     _photoPath = null;
     notifyListeners();
   }
