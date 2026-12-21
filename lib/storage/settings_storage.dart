@@ -31,4 +31,12 @@ class SettingsStorage {
       return null;
     }
   }
+
+  /// Preferensi pengingat harian (notifikasi FCM).
+  Future<void> setReminderEnabled(bool value) =>
+      _prefs.setBool('reminder_enabled', value);
+
+  Future<bool> getReminderEnabled() async {
+    return await _prefs.getBool('reminder_enabled') ?? false;
+  }
 }
