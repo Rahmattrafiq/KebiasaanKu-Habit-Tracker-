@@ -1,34 +1,37 @@
+
 import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 
 /// Pesan notifikasi yang disederhanakan untuk ditampilkan di UI.
 class PushMessage {
-  const PushMessage({this.title, this.body});
+  const PushMessage({
+    this.title,
+    this.body,
+  });
 
   final String? title;
   final String? body;
 }
 
-/// Antarmuka notifikasi. Dibuat abstrak agar mudah diganti fake saat test.
+/// Antarmuka notifikasi agar mudah diganti fake saat testing.
 abstract class NotificationService {
-  /// Pesan yang diterima saat aplikasi sedang dibuka (foreground).
   Stream<PushMessage> get foregroundMessages;
 
-  /// Pesan yang diketuk pengguna saat aplikasi di background.
   Stream<PushMessage> get openedMessages;
 
-  /// Pesan yang diketuk pengguna saat aplikasi sebelumnya terminated.
   Future<PushMessage?> initialMessage();
 
   Future<bool> requestPermission();
 
-  /// Meminta izin, mengambil token, dan menyimpannya ke Firestore.
   Future<void> registerDevice(String uid);
 
   Future<void> subscribeReminder();
+
   Future<void> unsubscribeReminder();
+
   Future<void> stop();
 }
 
@@ -43,12 +46,15 @@ class FcmNotificationService implements NotificationService {
 
   final FirebaseMessaging _messaging;
   final FirebaseFirestore _firestore;
-  StreamSubscription<String>? _tokenSub;
 
-  static PushMessage _toPush(RemoteMessage message) => PushMessage(
-        title: message.notification?.title,
-        body: message.notification?.body,
-      );
+  StreamSubscription<String>? _registrationSub;
+
+  static PushMessage _toPush(RemoteMessage message) {
+    return PushMessage(
+      title: message.notification?.title,
+      body: message.notification?.body,
+    );
+  }
 
   @override
   Stream<PushMessage> get foregroundMessages =>
@@ -61,50 +67,90 @@ class FcmNotificationService implements NotificationService {
   @override
   Future<PushMessage?> initialMessage() async {
     final message = await _messaging.getInitialMessage();
+
     return message == null ? null : _toPush(message);
   }
 
   @override
   Future<bool> requestPermission() async {
     final settings = await _messaging.requestPermission();
+
     final status = settings.authorizationStatus;
+
     return status == AuthorizationStatus.authorized ||
         status == AuthorizationStatus.provisional;
   }
 
+  /// Mendaftarkan perangkat menggunakan Firebase Installation ID.
   @override
   Future<void> registerDevice(String uid) async {
-    await requestPermission();
-    final token = await _messaging.getToken();
-    if (token != null) await _saveToken(uid, token);
+    try {
+      final permitted = await requestPermission();
 
-    await _tokenSub?.cancel();
-    _tokenSub = _messaging.onTokenRefresh.listen((newToken) {
-      _saveToken(uid, newToken).catchError((Object e) {
-        debugPrint('Gagal menyimpan token baru: $e');
-      });
-    });
+      if (!permitted) {
+        debugPrint('Izin notifikasi belum diberikan.');
+        return;
+      }
+
+      // Hindari listener ganda.
+      await _registrationSub?.cancel();
+
+      // Dengarkan ID registrasi sebelum memanggil register().
+      _registrationSub = _messaging.onRegistered.listen(
+        (installationId) {
+          _saveInstallationId(uid, installationId).catchError(
+            (Object error) {
+              debugPrint(
+                'Gagal menyimpan Installation ID: $error',
+              );
+            },
+          );
+        },
+        onError: (Object error) {
+          debugPrint('Registrasi FCM gagal: $error');
+        },
+      );
+
+      // Meminta Firebase mendaftarkan perangkat.
+      await _messaging.register();
+
+      debugPrint('Registrasi perangkat berhasil diminta.');
+    } catch (e) {
+      debugPrint('Gagal mendaftarkan perangkat: $e');
+    }
   }
 
-  Future<void> _saveToken(String uid, String token) {
-    return _firestore.collection('users').doc(uid).set({
-      'fcmToken': token,
-      'platform': 'android',
-      'tokenUpdatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+  /// Menyimpan Firebase Installation ID ke Firestore.
+  Future<void> _saveInstallationId(
+    String uid,
+    String installationId,
+  ) async {
+    await _firestore.collection('users').doc(uid).set(
+      {
+        'fcmInstallationId': installationId,
+        'platform': defaultTargetPlatform.name,
+        'installationUpdatedAt': FieldValue.serverTimestamp(),
+      },
+      SetOptions(merge: true),
+    );
+
+    debugPrint('Installation ID berhasil disimpan.');
   }
 
   @override
-  Future<void> subscribeReminder() =>
-      _messaging.subscribeToTopic(reminderTopic);
+  Future<void> subscribeReminder() async {
+    await _messaging.subscribeToTopic(reminderTopic);
+  }
 
   @override
-  Future<void> unsubscribeReminder() =>
-      _messaging.unsubscribeFromTopic(reminderTopic);
+  Future<void> unsubscribeReminder() async {
+    await _messaging.unsubscribeFromTopic(reminderTopic);
+  }
 
   @override
   Future<void> stop() async {
-    await _tokenSub?.cancel();
-    _tokenSub = null;
+    await _registrationSub?.cancel();
+
+    _registrationSub = null;
   }
 }
