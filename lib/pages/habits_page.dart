@@ -93,7 +93,11 @@ class _HabitCard extends StatelessWidget {
     return SoftCard(
       onTap: () => Navigator.push(
         context,
-        MaterialPageRoute(builder: (context) => HabitDetailPage(habit: habit)),
+        MaterialPageRoute(
+          builder: (context) => HabitDetailPage(
+           habit: habit
+          )
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
