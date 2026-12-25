@@ -1,11 +1,9 @@
-
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 
-/// Pesan notifikasi yang disederhanakan untuk ditampilkan di UI.
 class PushMessage {
   const PushMessage({
     this.title,
@@ -16,7 +14,6 @@ class PushMessage {
   final String? body;
 }
 
-/// Antarmuka notifikasi agar mudah diganti fake saat testing.
 abstract class NotificationService {
   Stream<PushMessage> get foregroundMessages;
 
@@ -47,7 +44,7 @@ class FcmNotificationService implements NotificationService {
   final FirebaseMessaging _messaging;
   final FirebaseFirestore _firestore;
 
-  StreamSubscription<String>? _registrationSub;
+  StreamSubscription<String>? _tokenRefreshSub;
 
   static PushMessage _toPush(RemoteMessage message) {
     return PushMessage(
@@ -67,74 +64,59 @@ class FcmNotificationService implements NotificationService {
   @override
   Future<PushMessage?> initialMessage() async {
     final message = await _messaging.getInitialMessage();
-
     return message == null ? null : _toPush(message);
   }
 
   @override
   Future<bool> requestPermission() async {
     final settings = await _messaging.requestPermission();
-
     final status = settings.authorizationStatus;
-
     return status == AuthorizationStatus.authorized ||
         status == AuthorizationStatus.provisional;
   }
 
-  /// Mendaftarkan perangkat menggunakan Firebase Installation ID.
   @override
   Future<void> registerDevice(String uid) async {
     try {
       final permitted = await requestPermission();
-
       if (!permitted) {
         debugPrint('Izin notifikasi belum diberikan.');
         return;
       }
 
-      // Hindari listener ganda.
-      await _registrationSub?.cancel();
+      // ignore: deprecated_member_use
+      final token = await _messaging.getToken();
+      if (token != null && token.isNotEmpty) {
+        await _saveToken(uid, token);
+      } else {
+        debugPrint('FCM token kosong saat getToken().');
+      }
 
-      // Dengarkan ID registrasi sebelum memanggil register().
-      _registrationSub = _messaging.onRegistered.listen(
-        (installationId) {
-          _saveInstallationId(uid, installationId).catchError(
-            (Object error) {
-              debugPrint(
-                'Gagal menyimpan Installation ID: $error',
-              );
-            },
+      await _tokenRefreshSub?.cancel();
+      // ignore: deprecated_member_use
+      _tokenRefreshSub = _messaging.onTokenRefresh.listen(
+        (newToken) {
+          _saveToken(uid, newToken).catchError(
+            (Object error) => debugPrint('Gagal update token refresh: $error'),
           );
         },
-        onError: (Object error) {
-          debugPrint('Registrasi FCM gagal: $error');
-        },
+        onError: (Object error) => debugPrint('onTokenRefresh error: $error'),
       );
-
-      // Meminta Firebase mendaftarkan perangkat.
-      await _messaging.register();
-
-      debugPrint('Registrasi perangkat berhasil diminta.');
     } catch (e) {
       debugPrint('Gagal mendaftarkan perangkat: $e');
     }
   }
 
-  /// Menyimpan Firebase Installation ID ke Firestore.
-  Future<void> _saveInstallationId(
-    String uid,
-    String installationId,
-  ) async {
+  Future<void> _saveToken(String uid, String token) async {
     await _firestore.collection('users').doc(uid).set(
       {
-        'fcmInstallationId': installationId,
+        'fcmToken': token,
         'platform': defaultTargetPlatform.name,
-        'installationUpdatedAt': FieldValue.serverTimestamp(),
+        'tokenUpdatedAt': FieldValue.serverTimestamp(),
       },
       SetOptions(merge: true),
     );
-
-    debugPrint('Installation ID berhasil disimpan.');
+    debugPrint('FCM token tersimpan untuk $uid.');
   }
 
   @override
@@ -149,8 +131,7 @@ class FcmNotificationService implements NotificationService {
 
   @override
   Future<void> stop() async {
-    await _registrationSub?.cancel();
-
-    _registrationSub = null;
+    await _tokenRefreshSub?.cancel();
+    _tokenRefreshSub = null;
   }
 }

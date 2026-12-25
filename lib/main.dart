@@ -108,10 +108,7 @@ Future<void> main() async {
   );
 
   // Kondisi FOREGROUND: pesan masuk saat aplikasi terbuka.
-  //notifications.foregroundMessages.listen(_showPush);
-  notifications.openedMessages.listen(
-    (message) {if (reminder.enabled) _showPush(message);
-    });
+  notifications.foregroundMessages.listen(_showPush);
   // Kondisi BACKGROUND: notifikasi diketuk, aplikasi kembali ke depan.
   notifications.openedMessages.listen(
     (message) => _showPush(message, prefix: 'Dibuka dari notifikasi: '),

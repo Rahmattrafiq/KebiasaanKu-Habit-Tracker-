@@ -208,5 +208,5 @@ docs/          dokumen perancangan, proposal, bukti DevTools
 laporan. Aplikasi hanya memakai data uji, bukan data pribadi nyata.
 
 ## Dokumentasi Lain
-- Video demo: [https://drive.google.com/file/d/1d0YORO4ofRcHV74u4nVd7YavKgYvy_xu/view?usp=drive_link]
+- Video demo: https://drive.google.com/file/d/1d0YORO4ofRcHV74u4nVd7YavKgYvy_xu/view?usp=drive_link
 - tautan repository: https://github.com/Rahmattrafiq/KebiasaanKu-Habit-Tracker-.git
